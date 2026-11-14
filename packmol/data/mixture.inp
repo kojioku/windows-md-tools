@@ -1,0 +1,12 @@
+tolerance 2.0
+seed 1234567
+filetype pdb
+output mixture.pdb
+structure water.pdb
+  number 200
+  inside cube 0. 0. 0. 20.
+end structure
+structure methanol.pdb
+  number 10
+  inside cube 0. 0. 0. 20.
+end structure

@@ -2,11 +2,12 @@
 
 Unofficial Windows (x86-64) builds of molecular-simulation programs that have no Windows
 release of their own (or none with what is needed here), made with GitHub Actions: MSYS2 /
-MinGW-w64 for DSSP and PLUMED, MSVC + CUDA for GROMACS.
+MinGW-w64 for DSSP, PLUMED and packmol, MSVC + CUDA for GROMACS.
 
 | Tool | Workflow | Status |
 |---|---|---|
 | DSSP 3.0.0 (`mkdssp`, [cmbi/hssp](https://github.com/cmbi/hssp) 3.0.0) | `.github/workflows/dssp.yml` | done; 3.1.2 (cmbi/dssp) also built and passed |
+| packmol 21.2.1 (`packmol`, [m3g/packmol](https://github.com/m3g/packmol)) | `.github/workflows/packmol.yml` | workflow written, not yet run |
 | PLUMED 2.10.2 kernel (`libplumedKernel.dll`) and `plumed` | `.github/workflows/plumed.yml` | done; `plumed driver` gives the expected distances without MSYS2 |
 | GROMACS 2025.5 (`gmx`, CUDA, AVX2), shown as `2025.5-moldeck`, with `mdrun -plumed` | `.github/workflows/gromacs.yml` | done; a well-tempered metadynamics run with the PLUMED build gives COLVAR / HILLS of the same form as Linux (headers, rows, times, first value, hill width and height) on an RTX 4070 Ti |
 

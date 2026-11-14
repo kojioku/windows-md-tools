@@ -1,0 +1,92 @@
+name: packmol-windows
+
+# packmol for Windows, built with MSYS2 / MinGW-w64 (UCRT64) gfortran from a pinned tag of
+# m3g/packmol (MIT). 21.2.1 by default: the version conda-forge gives on Linux, which the
+# Windows result is compared with (packmol/compare.py).
+
+# Started by hand only (gh workflow run / the Actions tab): a push must not start a build.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "m3g/packmol tag to build"
+        default: "v21.2.1"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      PACKMOL_TAG: ${{ github.event.inputs.tag || 'v21.2.1' }}
+      PREFIX: ${{ github.workspace }}/packmol-win
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git make zip unzip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-fortran
+
+      - name: Fetch source
+        run: |
+          git clone --depth 1 --branch "$PACKMOL_TAG" https://github.com/m3g/packmol.git packmol-src
+          { echo "m3g/packmol $PACKMOL_TAG"; git -C packmol-src log -1 --format='%H %ad %s'; } | tee packmol_commit.txt
+
+      - name: Build
+        run: |
+          cd packmol-src
+          set +e
+          PACKMOL_PREFIX="$PREFIX" bash ../packmol/build.sh > ../build.log 2>&1
+          rc=$?
+          set -e
+          tail -40 ../build.log
+          if [ $rc -ne 0 ]; then
+            grep -nE "Error|error:|undefined reference" ../build.log | head -60 || true
+            exit 1
+          fi
+
+      - name: Bundle runtime DLLs
+        run: bash scripts/bundle_dlls.sh "$PREFIX"
+
+      - name: Smoke test (no MSYS2 on PATH)
+        shell: pwsh
+        run: ./packmol/smoke.ps1 -Prefix "$env:PREFIX" -Out smoke-out
+
+      - name: Upload logs and the smoke output
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: packmol-build-logs
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            build.log
+            packmol_commit.txt
+            smoke-out
+
+      - name: Package
+        run: |
+          PREFIX="$(cygpath -u "$PREFIX")"
+          mkdir -p "$PREFIX/licenses/packmol"
+          cp packmol-src/LICENSE packmol-src/AUTHORS "$PREFIX/licenses/packmol/"
+          cp packmol_commit.txt "$PREFIX/SOURCE-COMMIT.txt"
+          cp packmol/README.md "$PREFIX/README.md"
+          cp NOTICE.md "$PREFIX/NOTICE.md"
+          V="${PACKMOL_TAG#v}"
+          cd "$GITHUB_WORKSPACE" && zip -qr "packmol-${V}-win64.zip" packmol-win
+          unzip -l "packmol-${V}-win64.zip" | grep "packmol-win/bin/packmol.exe" >/dev/null
+          unzip -l "packmol-${V}-win64.zip" | grep "packmol-win/licenses/packmol/LICENSE" >/dev/null
+          ls -la "packmol-${V}-win64.zip"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: packmol-win64
+          retention-days: 1
+          path: packmol-*-win64.zip
