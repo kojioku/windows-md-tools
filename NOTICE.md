@@ -7,6 +7,8 @@ Each zip carries the licence texts under `licenses/`.
 |---|---|---|---|
 | DSSP 3.0.0 (`mkdssp`) | https://github.com/cmbi/hssp (tag 3.0.0) | the licence files in the upstream tree (`COPYING`, `LICENSE_1_0.txt`) | none (built as released) |
 | packmol 21.2.1 (`packmol.exe`) | https://github.com/m3g/packmol (tag v21.2.1) | MIT (`LICENSE`) | none (built as released; compiler flags without `-march=native`) |
+| GENESIS 2.1.5 analysis tools (`remd_convert.exe`) | https://github.com/genesis-release-r-ccs/genesis (tag v2.1.5) | GNU LGPL v3 (`COPYING`, `COPYING.LESSER`) | none (built as released, without MPI) |
+| OpenBLAS (`libopenblas.dll`, LAPACK for GENESIS) | https://github.com/msys2/MINGW-packages | BSD-3-Clause | none |
 | PLUMED (`plumed.exe`, `libplumedKernel`) | https://github.com/plumed/plumed2 | GNU LGPL v3 (`COPYING.LESSER`) | one fix to a `configure` check for MinGW (`plumed/patch.sh`); PLUMED's own source unchanged |
 | dlfcn-win32 (`dlopen` for the PLUMED kernel, linked in) | https://github.com/dlfcn-win32/dlfcn-win32 | MIT | none |
 | GROMACS 2025.5 (`gmx.exe`, shown as `2025.5-moldeck`) | https://ftp.gromacs.org/gromacs/ (release tarball, SHA-256 in `SOURCE_SHA256.txt`) | GNU LGPL v2.1 (`COPYING` in the source) | the PLUMED interface enabled on Windows through dlfcn-win32: one change to `cmake/gmxManagePlumed.cmake` (`gromacs/patch.sh`, shipped as `PATCHES_gromacs.sh`); GROMACS's C++ source unchanged |

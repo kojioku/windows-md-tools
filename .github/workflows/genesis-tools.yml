@@ -1,0 +1,95 @@
+name: genesis-tools-windows
+
+# GENESIS analysis tools for Windows (remd_convert: the replica -> parameter reordering after
+# gREST / REMD), built with MSYS2 / MinGW-w64 (UCRT64) gfortran from a pinned tag of
+# genesis-release-r-ccs/genesis (GNU LGPL v3). No MPI, no atdyn / spdyn.
+
+# Started by hand only (gh workflow run / the Actions tab): a push must not start a build.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "genesis-release-r-ccs/genesis tag to build"
+        default: "v2.1.5"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      GENESIS_TAG: ${{ github.event.inputs.tag || 'v2.1.5' }}
+      PREFIX: ${{ github.workspace }}/genesis-tools-win
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git make zip unzip autoconf automake libtool python
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-openblas
+
+      - name: Fetch source
+        run: |
+          git clone --depth 1 --branch "$GENESIS_TAG" https://github.com/genesis-release-r-ccs/genesis.git genesis-src
+          { echo "genesis-release-r-ccs/genesis $GENESIS_TAG"; git -C genesis-src log -1 --format='%H %ad %s'; } | tee genesis_commit.txt
+
+      - name: Build
+        run: |
+          cd genesis-src
+          set +e
+          GENESIS_PREFIX="$PREFIX" bash ../genesis-tools/build.sh > ../build.log 2>&1
+          rc=$?
+          set -e
+          tail -60 ../build.log
+          if [ $rc -ne 0 ]; then
+            grep -nE "Error|error:|undefined reference|No rule to make" ../build.log | head -80 || true
+            exit 1
+          fi
+
+      - name: Bundle runtime DLLs
+        run: bash scripts/bundle_dlls.sh "$PREFIX"
+
+      - name: Smoke test (no MSYS2 on PATH)
+        shell: pwsh
+        run: ./genesis-tools/smoke.ps1 -Prefix "$env:PREFIX" -Src genesis-src -Out smoke-out
+
+      - name: Upload logs and the smoke output
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: genesis-tools-build-logs
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            build.log
+            configure.log
+            genesis_commit.txt
+            genesis-src/config.log
+            smoke-out
+
+      - name: Package
+        run: |
+          PREFIX="$(cygpath -u "$PREFIX")"
+          mkdir -p "$PREFIX/licenses/genesis"
+          cp genesis-src/COPYING genesis-src/COPYING.LESSER genesis-src/AUTHORS "$PREFIX/licenses/genesis/"
+          cp genesis_commit.txt "$PREFIX/SOURCE-COMMIT.txt"
+          cp genesis-tools/README.md "$PREFIX/README.md"
+          cp NOTICE.md "$PREFIX/NOTICE.md"
+          V="${GENESIS_TAG#v}"
+          cd "$GITHUB_WORKSPACE" && zip -qr "genesis-tools-${V}-win64.zip" genesis-tools-win
+          unzip -l "genesis-tools-${V}-win64.zip" | grep "genesis-tools-win/bin/remd_convert.exe" >/dev/null
+          unzip -l "genesis-tools-${V}-win64.zip" | grep "genesis-tools-win/licenses/genesis/COPYING.LESSER" >/dev/null
+          ls -la "genesis-tools-${V}-win64.zip"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: genesis-tools-win64
+          retention-days: 1
+          path: genesis-tools-*-win64.zip
