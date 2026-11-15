@@ -7,8 +7,9 @@ $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $env:PATH = "$Prefix\bin;C:\Windows\System32;C:\Windows"
 $exe = Join-Path $Prefix "bin\packmol.exe"
-Copy-Item (Join-Path $PSScriptRoot "data\water.pdb"), (Join-Path $PSScriptRoot "data\methanol.pdb"),
-          (Join-Path $PSScriptRoot "data\mixture.inp") $Out
+foreach ($f in @("water.pdb", "methanol.pdb", "mixture.inp")) {
+    Copy-Item -Path (Join-Path $PSScriptRoot "data\$f") -Destination (Join-Path $Out $f)
+}
 Push-Location $Out
 try {
     Get-Content mixture.inp -Raw | & $exe > packmol.log 2>&1

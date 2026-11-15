@@ -6,6 +6,8 @@ set -euo pipefail
 [ -x configure ] || ./bootstrap
 ./configure --disable-mpi --disable-openmp FC=gfortran CC=gcc \
     LAPACK_LIBS="-lopenblas" > ../configure.log 2>&1 || { tail -40 ../configure.log; exit 1; }
+# configure picks -march=native, which targets the CI runner's CPU: replace it, as for packmol
+find src -name Makefile -exec sed -i 's/-march=native//g' {} +
 make -C src/lib -j2
 make -C src/analysis/libana -j2
 make -C src/analysis/converter/remd_convert -j2

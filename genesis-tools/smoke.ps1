@@ -13,8 +13,10 @@ try {
     & $exe inp > remd_convert.log 2>&1
     $rc = $LASTEXITCODE
 } finally { Pop-Location }
-Copy-Item (Join-Path $test "remd_convert.log"), (Join-Path $test "param*.log"), (Join-Path $test "param*.dcd") $Out
-if ($rc -ne 0) { throw "remd_convert exited with $rc: $(Get-Content (Join-Path $test 'remd_convert.log') -Raw)" }
+foreach ($pat in @("remd_convert.log", "param*.log", "param*.dcd")) {
+    Copy-Item -Path (Join-Path $test $pat) -Destination $Out -ErrorAction SilentlyContinue
+}
+if ($rc -ne 0) { throw "remd_convert exited with ${rc}: $(Get-Content (Join-Path $test 'remd_convert.log') -Raw)" }
 $got = Get-Content (Join-Path $test "param3.log")
 $ref = Get-Content (Join-Path $test "param3.log.ref")
 $diff = Compare-Object $got $ref
