@@ -32,6 +32,10 @@ jobs:
           mkdir smog2-raw && tar -xzf smog2.tar.gz -C smog2-raw --strip-components=1
           # symbolic links (the template folders) become real copies: Windows would not keep them
           cp -rL smog2-raw smog2-src
+          # what configure.smog2 links at the top (SMOG 2 looks for the default models there), as copies
+          for link in SBM_AA SBM_AA+gaussian SBM_calpha SBM_calpha+gaussian; do
+            [ -e "smog2-src/$link" ] || cp -r "smog2-src/share/templates/$link" "smog2-src/$link"
+          done
           cd smog2-src && python3 ../smog2/patch.py
           { echo "smog-server/SMOG2 ${SMOG_TAG}: https://github.com/smog-server/SMOG2/archive/refs/tags/${SMOG_TAG}.tar.gz";
             echo "SHA-256 $(cut -d' ' -f1 ../smog2.tar.gz.sha256)";
