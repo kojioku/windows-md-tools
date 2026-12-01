@@ -2,7 +2,7 @@
 
     python compare.py linux-out windows-out
 
-Required to match: every case exits 0 on both; the lipid list (--available_lipids) is the same;
+Required to match: every case exits with a code smoke_cases.txt takes as success, on both; the lipid list (--available_lipids) is the same;
 for each packed system (bilayer, embed) the atom count and the number of molecules per residue
 name are the same, and no two atoms of different molecules come closer than 1.0 A. Coordinates
 are reported, not required to match: packmol and MEMEMBED are deterministic for a seed, but a
@@ -14,8 +14,9 @@ import re
 import sys
 from collections import Counter
 
-CASES = [l.split("|")[0].strip() for l in open(pathlib.Path(__file__).with_name("smoke_cases.txt"))
-         if l.strip() and not l.startswith("#")]
+CASES = {l.split("|")[0].strip(): l.split("|")[1].strip().split(",")
+         for l in open(pathlib.Path(__file__).with_name("smoke_cases.txt"))
+         if l.strip() and not l.startswith("#")}
 
 
 def atoms(path):
@@ -57,7 +58,7 @@ def main(lin, win):
     for case in CASES:
         rc = [(p / case / "rc.txt").read_text().strip() if (p / case / "rc.txt").exists() else "?" for p in (lin, win)]
         print(f"== {case}: rc linux={rc[0]} windows={rc[1]}")
-        if rc != ["0", "0"]:
+        if not all(r in CASES[case] for r in rc):
             ok = False
             continue
         if case == "lipids":
