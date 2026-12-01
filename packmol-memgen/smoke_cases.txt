@@ -1,5 +1,9 @@
 # name | exit codes taken as success | packmol-memgen arguments (run in an empty folder; the same on Linux and Windows)
 # --available_lipids prints the list and then exits 1 (upstream: sys.exit(1) after the listing).
+# embed packs around a protein taken as oriented (--preoriented: what moldeck does), so the result is
+# deterministic; memembed lets MEMEMBED orient it first, which seeds from std::random_device, so the
+# orientation (and the box) differs from run to run even on one machine: only that it completes.
 lipids   | 0,1 | --available_lipids
 bilayer  | 0   | --lipids POPC --distxy_fix 30 --salt --saltcon 0.15 --salt_c Na+ --salt_a Cl- --noprogress --nloop 10 --nloop_all 20 --writeout 5 -o bilayer.pdb
-embed    | 0   | --pdb 3o7qA.pdb --notprotonate --lipids POPC --noprogress --nloop 10 --nloop_all 20 --writeout 5 -o embed.pdb
+embed    | 0   | --pdb 3o7qA.pdb --preoriented --notprotonate --lipids POPC --noprogress --nloop 10 --nloop_all 20 --writeout 5 -o embed.pdb
+memembed | 0   | --pdb 3o7qA.pdb --notprotonate --lipids POPC --noprogress --nloop 10 --nloop_all 20 --writeout 5 -o memembed.pdb

@@ -3,10 +3,13 @@
     python compare.py linux-out windows-out
 
 Required to match: every case exits with a code smoke_cases.txt takes as success, on both; the lipid list (--available_lipids) is the same;
-for each packed system (bilayer, embed) the atom count and the number of molecules per residue
-name are the same, and no two atoms of different molecules come closer than 1.0 A. Coordinates
-are reported, not required to match: packmol and MEMEMBED are deterministic for a seed, but a
-different compiler can take a different path through the optimiser (as with packmol alone).
+for the deterministic packed systems (bilayer, embed) the atom count and the number of molecules
+per residue name are the same; memembed (MEMEMBED orients the protein; it seeds from
+std::random_device) must report "Orientation complete" and keep the protein's atoms. Coordinates
+and the closest contact between molecules are reported, not required: packmol is deterministic
+for a seed, but a different compiler takes a different path through the optimiser (as with
+packmol alone), and the smoke runs stop after 20 loops, before the packing has converged
+(the Linux build leaves contacts under 0.1 A there too).
 """
 import math
 import pathlib
@@ -68,6 +71,14 @@ def main(lin, win):
             print(f"   lipids: linux {len(names[0])}, windows {len(names[1])}, same={same}")
             ok &= same
             continue
+        if case == "memembed":
+            for p, who in ((lin, "linux"), (win, "windows")):
+                log = (p / case / "3o7qAin_memembed.log").read_text(errors="replace")
+                prot = sum(1 for a in atoms(p / case / "memembed.pdb") if a[0] not in ("WAT", "Na+", "Cl-", "K+", "PA", "PC", "OL"))
+                done = "Orientation complete" in log
+                print(f"   {who}: MEMEMBED orientation complete={done}, protein atoms in the result {prot}")
+                ok &= done and prot > 0
+            continue
         pdb = f"{case}.pdb"
         (al, rl), (aw, rw) = summary(lin / case / pdb), summary(win / case / pdb)
         cc = closest_contact(aw)
@@ -75,11 +86,11 @@ def main(lin, win):
         print(f"   atoms linux {len(al)} windows {len(aw)}; molecules per residue same={rl == rw}")
         if rl != rw:
             print("   linux  ", dict(rl)); print("   windows", dict(rw))
-        print(f"   windows closest contact between molecules: {cc:.2f} A")
+        print(f"   closest contact between molecules: linux {closest_contact(al):.2f} A, windows {cc:.2f} A (reported only)")
         if len(al) == len(aw):
             rms = math.sqrt(sum(math.dist(x[3], y[3]) ** 2 for x, y in zip(al, aw)) / len(al))
             print(f"   coordinate RMS difference (reported only): {rms:.3f} A")
-        ok &= same and cc >= 1.0
+        ok &= same
     print("RESULT:", "OK" if ok else "NG")
     return 0 if ok else 1
 
