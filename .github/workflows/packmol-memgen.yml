@@ -1,0 +1,166 @@
+name: packmol-memgen-windows
+
+# packmol-memgen for Windows: AmberTools 26 rc7's packmol_memgen (GPL-2.0) as a Windows wheel, with
+# its three programs built from their own sources by MSYS2 / MinGW-w64 (UCRT64): packmol (MIT, the
+# copy it bundles), MEMEMBED (GPL-3.0) and PPM3's immers (GPL-3.0). The same source is built on
+# Linux in the same run and both run packmol-memgen/smoke_cases.txt; compare.py checks that they
+# agree (atom counts, molecules per residue; coordinates reported).
+
+# Started by hand only (gh workflow run / the Actions tab): a push must not start a build.
+on:
+  workflow_dispatch:
+
+env:
+  AT_URL: https://ambermd.org/downloads/ambertools26_rc7.tar.bz2
+  AT_SHA256: 5d46eef3c2bb7d5bf9e8c0c38add34406ea67e3f0e4097ac9d11d8a544538c9c
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch AmberTools and take packmol_memgen
+        run: |
+          curl -sSL -o at.tar.bz2 "$AT_URL"
+          echo "$AT_SHA256  at.tar.bz2" | sha256sum -c
+          tar -xjf at.tar.bz2 --wildcards '*/AmberTools/src/packmol_memgen/*'
+          mv */AmberTools/src/packmol_memgen pmg-src
+          cd pmg-src && python3 ../packmol-memgen/patch.py
+          { echo "AmberTools 26 rc7: $AT_URL"; echo "SHA-256 $AT_SHA256";
+            echo "AmberTools/src/packmol_memgen, version $(python3 -c 'import re;print(".".join(re.search(r"VERSION = \((.*?)\)", open("packmol_memgen/__version__.py").read()).group(1).replace(" ","").split(",")))')";
+            echo "changes: packmol-memgen/patch.py of this repository (console_scripts entry, quoted program paths)"; } | tee SOURCE.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pmg-src
+          retention-days: 1
+          path: pmg-src
+
+  linux:
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: pmg-src, path: pmg-src}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.11"}
+      - name: Build and install
+        run: |
+          sudo apt-get install -y -q gfortran > /dev/null
+          cd pmg-src && bash ../packmol-memgen/build.sh
+          python -m pip install -q . numba gemmi pdb2pqr pandas scipy matplotlib
+      - name: Smoke test
+        run: bash packmol-memgen/smoke.sh linux-out pmg-src/packmol_memgen/lib/memembed/examples
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: pmg-linux-out
+          retention-days: 7
+          path: linux-out
+
+  windows:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      PREFIX: ${{ github.workspace }}/packmol-memgen-win
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: pmg-src, path: pmg-src}
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make zip unzip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-fortran
+      - name: Build the three programs
+        run: |
+          cd pmg-src
+          set +e; bash ../packmol-memgen/build.sh > ../build.log 2>&1; rc=$?; set -e
+          tail -30 ../build.log; [ $rc -eq 0 ]
+      - name: Bundle runtime DLLs next to each program
+        # scripts/bundle_dlls.sh collects the DLLs and their licences in a staging prefix; each
+        # program then gets the DLLs it loads beside it (packmol_memgen runs them from lib/).
+        run: |
+          S="$(cygpath -u "$GITHUB_WORKSPACE")/dll-stage"; mkdir -p "$S/bin"
+          L=pmg-src/packmol_memgen/lib
+          cp $L/packmol/packmol.exe $L/memembed/bin/memembed.exe $L/ppm3/immers.exe "$S/bin/"
+          bash scripts/bundle_dlls.sh "$S"
+          for d in $L/packmol $L/memembed/bin $L/ppm3; do
+            for exe in "$d"/*.exe; do
+              PATH="$S/bin:/ucrt64/bin:/usr/bin:/c/Windows/System32" ldd "$exe" | awk '$3 ~ /^\/ucrt64\// {print $1}' |
+                while read -r dll; do cp "$S/bin/$dll" "$d/"; done
+            done
+          done
+          P="$(cygpath -u "$PREFIX")"; mkdir -p "$P/licenses"
+          cp -r "$S/licenses/mingw" "$P/licenses/"
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.11"}
+      - name: Wheel
+        shell: pwsh
+        run: |
+          cd pmg-src
+          python -m pip install -q build wheel
+          python -m pip wheel --no-deps -w ..\wheel .
+          cd ..\wheel
+          $w = (Get-ChildItem *.whl).FullName
+          python -m wheel tags --remove --platform-tag win_amd64 --python-tag py3 --abi-tag none $w
+          Get-ChildItem
+      - name: Install into a fresh venv and smoke test (no MSYS2 on PATH)
+        shell: pwsh
+        run: |
+          python -m venv C:\pmgvenv
+          C:\pmgvenv\Scripts\python -m pip install -q (Get-ChildItem wheel\*win_amd64.whl).FullName numba gemmi pdb2pqr pandas scipy matplotlib
+          $env:PATH = "C:\pmgvenv\Scripts;" + $env:PATH
+          ./packmol-memgen/smoke.ps1 -Out windows-out -Examples pmg-src\packmol_memgen\lib\memembed\examples
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: pmg-windows-out
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            build.log
+            windows-out
+      - name: Package
+        run: |
+          P="$(cygpath -u "$PREFIX")"; L=pmg-src/packmol_memgen/lib
+          mkdir -p "$P/licenses/packmol-memgen" "$P/licenses/packmol" "$P/licenses/memembed" "$P/licenses/ppm3"
+          cp pmg-src/LICENSE "$P/licenses/packmol-memgen/LICENSE"
+          cp $L/packmol/LICENSE $L/packmol/AUTHORS "$P/licenses/packmol/"
+          cp $L/memembed/LICENSE "$P/licenses/memembed/"
+          cp $L/ppm3/license.txt "$P/licenses/ppm3/"
+          cp wheel/*win_amd64.whl "$P/"
+          cp pmg-src/SOURCE.txt "$P/SOURCE.txt"
+          cp packmol-memgen/patch.py "$P/PATCHES_packmol_memgen.py"
+          cp packmol-memgen/README.md "$P/README.md"
+          cp NOTICE.md "$P/NOTICE.md"
+          V=$(ls wheel/*win_amd64.whl | sed -E 's/.*packmol_memgen-([^-]+)-.*/\1/')
+          zip -qr "packmol-memgen-${V}-win64.zip" packmol-memgen-win
+          unzip -l "packmol-memgen-${V}-win64.zip" | grep -E "whl|LICENSE|DLLS.txt"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: packmol-memgen-win64
+          retention-days: 1
+          path: packmol-memgen-*-win64.zip
+
+  compare:
+    needs: [linux, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: pmg-linux-out, path: linux-out}
+      - uses: actions/download-artifact@v5
+        with: {name: pmg-windows-out, path: win}
+      - name: Compare Windows with Linux
+        run: python3 packmol-memgen/compare.py linux-out win/windows-out

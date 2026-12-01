@@ -1,0 +1,4 @@
+# name | packmol-memgen arguments (run in an empty folder; the same on Linux and Windows)
+lipids   | --available_lipids
+bilayer  | --lipids POPC --distxy_fix 30 --salt --saltcon 0.15 --salt_c Na+ --salt_a Cl- --noprogress --nloop 5 --nloop_all 10 -o bilayer.pdb
+embed    | --pdb 3o7qA.pdb --notprotonate --lipids POPC --noprogress --nloop 5 --nloop_all 10 -o embed.pdb
