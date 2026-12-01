@@ -94,10 +94,14 @@ jobs:
           L=pmg-src/packmol_memgen/lib
           cp $L/packmol/packmol.exe $L/memembed/bin/memembed.exe $L/ppm3/immers.exe "$S/bin/"
           bash scripts/bundle_dlls.sh "$S"
+          # every collected DLL beside each program (5 small runtime DLLs; ldd with $S/bin on PATH
+          # reports them under $S/bin, so filtering its output by /ucrt64/ copied none)
+          for d in $L/packmol $L/memembed/bin $L/ppm3; do cp "$S"/bin/*.dll "$d/"; done
           for d in $L/packmol $L/memembed/bin $L/ppm3; do
             for exe in "$d"/*.exe; do
-              PATH="$S/bin:/ucrt64/bin:/usr/bin:/c/Windows/System32" ldd "$exe" | awk '$3 ~ /^\/ucrt64\// {print $1}' |
-                while read -r dll; do cp "$S/bin/$dll" "$d/"; done
+              missing=$(PATH="$d:/c/Windows/System32" /usr/bin/ldd "$exe" | grep -c "not found" || true)
+              echo "$exe: DLLs not found with only its folder and System32 on PATH: $missing"
+              [ "$missing" = 0 ]
             done
           done
           P="$(cygpath -u "$PREFIX")"; mkdir -p "$P/licenses"
@@ -114,12 +118,17 @@ jobs:
           $w = (Get-ChildItem *.whl).FullName
           python -m wheel tags --remove --platform-tag win_amd64 --python-tag py3 --abi-tag none $w
           Get-ChildItem
+          # the three programs and their DLLs must be inside the wheel
+          $w = (Get-ChildItem *win_amd64.whl).FullName
+          python -c "import sys, zipfile; n = zipfile.ZipFile(sys.argv[1]).namelist(); want = [d + f for d in ('packmol_memgen/lib/packmol/', 'packmol_memgen/lib/memembed/bin/', 'packmol_memgen/lib/ppm3/') for f in ('libgfortran-5.dll', 'libstdc++-6.dll', 'libgcc_s_seh-1.dll', 'libwinpthread-1.dll')] + ['packmol_memgen/lib/packmol/packmol.exe', 'packmol_memgen/lib/memembed/bin/memembed.exe', 'packmol_memgen/lib/ppm3/immers.exe']; miss = [x for x in want if x not in n]; print('missing from the wheel:', miss); sys.exit(1 if miss else 0)" $w
       - name: Install into a fresh venv and smoke test (no MSYS2 on PATH)
         shell: pwsh
         run: |
           python -m venv C:\pmgvenv
           C:\pmgvenv\Scripts\python -m pip install -q (Get-ChildItem wheel\*win_amd64.whl).FullName numba gemmi pdb2pqr pandas scipy matplotlib
-          $env:PATH = "C:\pmgvenv\Scripts;" + $env:PATH
+          # only the venv and Windows itself on PATH: the runner's PATH carries other gcc runtime DLLs
+          # (Strawberry Perl, Git), which made a build without its DLLs pass here once
+          $env:PATH = "C:\pmgvenv\Scripts;C:\Windows\System32;C:\Windows"
           ./packmol-memgen/smoke.ps1 -Out windows-out -Examples pmg-src\packmol_memgen\lib\memembed\examples
       - uses: actions/upload-artifact@v5
         if: always()
