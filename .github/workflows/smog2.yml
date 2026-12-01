@@ -17,7 +17,7 @@ on:
 env:
   SMOG_TAG: ${{ github.event.inputs.tag || 'v2.6' }}
   PERL_URL: https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54231_64bit/strawberry-perl-5.42.3.1-64bit-PDL.zip
-  JRE_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip
+
 
 jobs:
   source:
@@ -83,21 +83,26 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: {name: smog2-src, path: smog2-win/smog2}
-      - name: Portable Perl (Strawberry, PDL edition) and a Java runtime (Temurin 21 JRE)
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: "21"}
+      - name: Portable Perl (Strawberry, PDL edition) and a Java runtime for SCM.jar (jlink, Temurin 21)
         shell: pwsh
         run: |
           $ProgressPreference = "SilentlyContinue"
           Invoke-WebRequest $env:PERL_URL -OutFile perl.zip
-          Invoke-WebRequest $env:JRE_URL -OutFile jre.zip
-          Get-FileHash perl.zip, jre.zip -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Tee-Object -FilePath downloads.sha256
+          Get-FileHash perl.zip -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Tee-Object -FilePath downloads.sha256
           Expand-Archive perl.zip -DestinationPath smog2-win\perl
-          Expand-Archive jre.zip -DestinationPath jre-unpacked
-          Move-Item (Get-ChildItem jre-unpacked -Directory)[0].FullName smog2-win\jre
           $perl = "smog2-win\perl\perl\bin\perl.exe"
           & $perl smog2-win\perl\perl\bin\cpanm --notest --quiet XML::Validator::Schema
           & $perl -MPDL -MXML::Simple -MXML::LibXML -MXML::Validator::Schema -e "print qq{modules ok\n}"
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          # a runtime with only the modules SCM.jar uses (jdeps), instead of the whole JRE
+          $jar = "smog2-win\smog2\src\tools\SCM.jar"
+          $mods = (& "$env:JAVA_HOME\bin\jdeps.exe" --print-module-deps --ignore-missing-deps $jar).Trim()
+          "SCM.jar modules: $mods"
+          & "$env:JAVA_HOME\bin\jlink.exe" --add-modules $mods --strip-debug --no-header-files --no-man-pages --compress zip-6 --output smog2-win\jre
           & smog2-win\jre\bin\java.exe -version
+          "java (jlink of $env:JAVA_HOME, modules $mods)" | Add-Content downloads.sha256
       - name: Leave out what SMOG 2 does not run (the compilers and the headers for building modules)
         # Strawberry Perl carries a whole MinGW toolchain (gcc, make, headers, static libraries) for
         # building XS modules. SMOG 2 only runs perl.exe with the installed modules and their DLLs.
@@ -110,6 +115,14 @@ jobs:
           foreach ($d in $drop) { $p = Join-Path smog2-win\perl $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
           Get-ChildItem smog2-win\perl\c\bin -File | Where-Object { $_.Extension -ne ".dll" } | Remove-Item -Force
           Get-ChildItem smog2-win\perl -Recurse -File -Include *.a, *.h, *.pdb | Remove-Item -Force
+          # c\bin DLLs: keep the ones perl.exe and the XS modules SMOG 2 loads reach (PE import tables,
+          # followed transitively); PDL's edition carries many more (graphics, GSL, HDF5 ...)
+          $perl = "smog2-win\perl\perl\bin\perl.exe"
+          & $perl -MPDL -MXML::LibXML -MXML::Simple -MXML::Validator::Schema -MPDL::LiteF -e "print join(qq{\n}, @DynaLoader::dl_shared_objects)" > loaded.txt
+          python -m pip install -q pefile
+          python smog2\keep_dlls.py smog2-win\perl loaded.txt
+          # SMOG 2's examples, test suite and container recipes are not needed to run it
+          foreach ($d in "examples", "SMOG-CHECK", "containers") { $p = "smog2-win\smog2\$d"; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
           $after = (Get-ChildItem smog2-win\perl -Recurse -File | Measure-Object Length -Sum).Sum
           "perl\ before {0:N0} MB, after {1:N0} MB" -f ($before / 1MB), ($after / 1MB) | Tee-Object -FilePath trim.txt
           Get-ChildItem smog2-win -Directory | ForEach-Object {
