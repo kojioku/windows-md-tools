@@ -2,7 +2,7 @@ name: packmol-memgen-windows
 
 # packmol-memgen for Windows: AmberTools 26 rc7's packmol_memgen (GPL-2.0) as a Windows wheel, with
 # its three programs built from their own sources by MSYS2 / MinGW-w64 (UCRT64): packmol (MIT, the
-# copy it bundles), MEMEMBED (GPL-3.0) and PPM3's immers (GPL-3.0). The same source is built on
+# copy it bundles), MEMEMBED (GPL-2.0) and PPM3's immers (GPL-3.0). The same source is built on
 # Linux in the same run and both run packmol-memgen/smoke_cases.txt; compare.py checks that they
 # agree (atom counts, molecules per residue; coordinates reported).
 
@@ -106,6 +106,15 @@ jobs:
           done
           P="$(cygpath -u "$PREFIX")"; mkdir -p "$P/licenses"
           cp -r "$S/licenses/mingw" "$P/licenses/"
+          mkdir -p "$P/licenses/packmol-memgen" "$P/licenses/packmol" "$P/licenses/memembed" "$P/licenses/ppm3"
+          cp pmg-src/LICENSE "$P/licenses/packmol-memgen/LICENSE"
+          cp $L/packmol/LICENSE $L/packmol/AUTHORS "$P/licenses/packmol/"
+          cp $L/memembed/LICENSE "$P/licenses/memembed/"
+          cp $L/ppm3/license.txt "$P/licenses/ppm3/"
+          # the same licence texts inside the package: the wheel is what reaches the user's
+          # environment (the zip's licenses/ stays in the unpacked folder)
+          cp -r "$P/licenses" pmg-src/packmol_memgen/licenses_windows
+          cp NOTICE.md pmg-src/packmol_memgen/licenses_windows/NOTICE.md
       - uses: actions/setup-python@v6
         with: {python-version: "3.11"}
       - name: Wheel
@@ -120,7 +129,7 @@ jobs:
           Get-ChildItem
           # the three programs and their DLLs must be inside the wheel
           $w = (Get-ChildItem *win_amd64.whl).FullName
-          python -c "import sys, zipfile; n = zipfile.ZipFile(sys.argv[1]).namelist(); want = [d + f for d in ('packmol_memgen/lib/packmol/', 'packmol_memgen/lib/memembed/bin/', 'packmol_memgen/lib/ppm3/') for f in ('libgfortran-5.dll', 'libstdc++-6.dll', 'libgcc_s_seh-1.dll', 'libwinpthread-1.dll')] + ['packmol_memgen/lib/packmol/packmol.exe', 'packmol_memgen/lib/memembed/bin/memembed.exe', 'packmol_memgen/lib/ppm3/immers.exe']; miss = [x for x in want if x not in n]; print('missing from the wheel:', miss); sys.exit(1 if miss else 0)" $w
+          python -c "import sys, zipfile; n = zipfile.ZipFile(sys.argv[1]).namelist(); want = [d + f for d in ('packmol_memgen/lib/packmol/', 'packmol_memgen/lib/memembed/bin/', 'packmol_memgen/lib/ppm3/') for f in ('libgfortran-5.dll', 'libstdc++-6.dll', 'libgcc_s_seh-1.dll', 'libwinpthread-1.dll')] + ['packmol_memgen/lib/packmol/packmol.exe', 'packmol_memgen/lib/memembed/bin/memembed.exe', 'packmol_memgen/lib/ppm3/immers.exe'] + ['packmol_memgen/licenses_windows/' + f for f in ('packmol-memgen/LICENSE', 'packmol/LICENSE', 'memembed/LICENSE', 'ppm3/license.txt', 'mingw/DLLS.txt', 'mingw/libgcc/COPYING3', 'mingw/libquadmath/COPYING.LIB', 'NOTICE.md')]; miss = [x for x in want if x not in n]; print('missing from the wheel:', miss); sys.exit(1 if miss else 0)" $w
       - name: Install into a fresh venv and smoke test (no MSYS2 on PATH)
         shell: pwsh
         run: |
@@ -141,12 +150,7 @@ jobs:
             windows-out
       - name: Package
         run: |
-          P="$(cygpath -u "$PREFIX")"; L=pmg-src/packmol_memgen/lib
-          mkdir -p "$P/licenses/packmol-memgen" "$P/licenses/packmol" "$P/licenses/memembed" "$P/licenses/ppm3"
-          cp pmg-src/LICENSE "$P/licenses/packmol-memgen/LICENSE"
-          cp $L/packmol/LICENSE $L/packmol/AUTHORS "$P/licenses/packmol/"
-          cp $L/memembed/LICENSE "$P/licenses/memembed/"
-          cp $L/ppm3/license.txt "$P/licenses/ppm3/"
+          P="$(cygpath -u "$PREFIX")"
           cp wheel/*win_amd64.whl "$P/"
           cp pmg-src/SOURCE.txt "$P/SOURCE.txt"
           cp packmol-memgen/patch.py "$P/PATCHES_packmol_memgen.py"

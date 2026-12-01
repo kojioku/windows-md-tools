@@ -17,7 +17,7 @@ Each zip carries the licence texts under `licenses/`.
 | Microsoft Visual C++ runtime (`vcruntime140*.dll`, `msvcp140*.dll`, `vcomp140.dll`) | Visual Studio 2022 | Microsoft redistributable | none |
 | packmol-memgen 2026.3.25 (`packmol_memgen` wheel, `packmol-memgen.exe`) | AmberTools 26 rc7, `AmberTools/src/packmol_memgen` (https://ambermd.org/downloads/ambertools26_rc7.tar.bz2, SHA-256 in `SOURCE.txt`) | GNU GPL v2 (`LICENSE`) | a `console_scripts` entry for `packmol-memgen` and quoted program paths in two shell commands (`packmol-memgen/patch.py`, shipped as `PATCHES_packmol_memgen.py`) |
 | packmol (the copy inside packmol-memgen) | as above, `packmol_memgen/lib/packmol` | MIT (`LICENSE`) | none (compiler flags without `-march=native`) |
-| MEMEMBED (`memembed.exe`, inside packmol-memgen) | as above, `packmol_memgen/lib/memembed` | GNU GPL v3 (`LICENSE`) | none (built from its five sources directly, without AmberTools' config.h) |
+| MEMEMBED v1.13 (`memembed.exe`, inside packmol-memgen) | as above, `packmol_memgen/lib/memembed` | GNU GPL v2 (`LICENSE`: "the Version 2 GNU General Public License") | none (built from its five sources directly, without AmberTools' config.h) |
 | PPM3 (`immers.exe`, inside packmol-memgen) | as above, `packmol_memgen/lib/ppm3` | GNU GPL v3 (`license.txt`) | none |
 | MinGW-w64 / GCC runtime DLLs | https://github.com/msys2/MINGW-packages | per package, listed in `licenses/mingw/DLLS.txt` | none |
 

@@ -18,5 +18,7 @@ Changes to the upstream source, all in `patch.py` (shipped as `PATCHES_packmol_m
 - the paths of `memembed` and `immers` quoted in the two shell commands that run them (a path
   with a space would split).
 
-Licences: packmol-memgen GPL-2.0, MEMEMBED GPL-3.0, PPM3 GPL-3.0, packmol MIT, MinGW DLLs as in
-`licenses/mingw/DLLS.txt`. Source: the AmberTools tarball named in `SOURCE.txt`.
+Licences: packmol-memgen GPL-2.0, MEMEMBED GPL-2.0, PPM3 GPL-3.0, packmol MIT, MinGW DLLs as in
+`licenses/mingw/DLLS.txt`; the same texts and NOTICE.md are inside the wheel too
+(`packmol_memgen/licenses_windows/`), since the wheel is what reaches an environment. Source: the
+AmberTools tarball named in `SOURCE.txt`.
