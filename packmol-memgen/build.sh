@@ -7,8 +7,8 @@ set -euo pipefail
 L=packmol_memgen/lib
 EXE=""; case "$(uname -s)" in MINGW*|MSYS*) EXE=.exe ;; esac
 
-# packmol (Fortran), packmol_memgen's bundled copy
-( cd $L/packmol && make FORTRAN=gfortran FLAGS="-O3 -ffast-math -funroll-loops" -j2 >/dev/null )
+# packmol (Fortran), packmol_memgen's bundled copy; -j1: its Makefile does not order the modules (strlength.o needs input.mod)
+( cd $L/packmol && make FORTRAN=gfortran FLAGS="-O3 -ffast-math -funroll-loops" -j1 >/dev/null )
 test -f "$L/packmol/packmol$EXE"
 
 # MEMEMBED (C++): its Makefile includes AmberTools' config.h, so the five sources directly
