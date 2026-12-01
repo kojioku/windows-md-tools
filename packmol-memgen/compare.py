@@ -3,8 +3,9 @@
     python compare.py linux-out windows-out
 
 Required to match: every case exits with a code smoke_cases.txt takes as success, on both; the lipid list (--available_lipids) is the same;
-for the deterministic packed systems (bilayer, embed) the atom count and the number of molecules
-per residue name are the same; memembed (MEMEMBED orients the protein; it seeds from
+for the deterministic packed systems (bilayer, embed) the number of molecules per residue name
+is the same, water within 0.1 % (its count comes from packmol-memgen's own floating-point volume
+estimate, already different in packmol.inp before any program built here runs); memembed (MEMEMBED orients the protein; it seeds from
 std::random_device) must report "Orientation complete" and keep the protein's atoms. Coordinates
 and the closest contact between molecules are reported, not required: packmol is deterministic
 for a seed, but a different compiler takes a different path through the optimiser (as with
@@ -65,7 +66,9 @@ def main(lin, win):
             ok = False
             continue
         if case == "lipids":
-            names = [sorted(set(re.findall(r"^\s*([A-Z][A-Z0-9]{2,5})\s", (p / case / "run.log").read_text(errors="replace"), re.M)))
+            # a lipid line: the name, then its charge (an integer); other output (warnings) differs by OS
+            names = [sorted(set(re.findall(r"^\s*([A-Za-z][A-Za-z0-9+-]{1,7})\s+-?\d+\s",
+                                           (p / case / "run.log").read_text(errors="replace"), re.M)))
                      for p in (lin, win)]
             same = names[0] == names[1] and len(names[0]) > 50
             print(f"   lipids: linux {len(names[0])}, windows {len(names[1])}, same={same}")
@@ -82,9 +85,18 @@ def main(lin, win):
         pdb = f"{case}.pdb"
         (al, rl), (aw, rw) = summary(lin / case / pdb), summary(win / case / pdb)
         cc = closest_contact(aw)
-        same = len(al) == len(aw) and rl == rw
-        print(f"   atoms linux {len(al)} windows {len(aw)}; molecules per residue same={rl == rw}")
-        if rl != rw:
+        # The water count comes from packmol-memgen's own Python estimate of the volume left by the
+        # protein (floating point, before any program built here runs: it is already different in
+        # packmol.inp), so a difference of up to 0.1 % of the water is taken; every other residue
+        # (lipids, ions, protein) must match.
+        others_same = {k: v for k, v in rl.items() if k != "WAT"} == {k: v for k, v in rw.items() if k != "WAT"}
+        wat = (rl.get("WAT", 0), rw.get("WAT", 0))
+        wat_ok = abs(wat[0] - wat[1]) <= 0.001 * max(wat)
+        same = others_same and wat_ok
+        if wat[0] != wat[1]:
+            print(f"   water: linux {wat[0]} windows {wat[1]} (within 0.1 %: {wat_ok})")
+        print(f"   atoms linux {len(al)} windows {len(aw)}; molecules per residue other than water same={others_same}")
+        if not others_same:
             print("   linux  ", dict(rl)); print("   windows", dict(rw))
         print(f"   closest contact between molecules: linux {closest_contact(al):.2f} A, windows {cc:.2f} A (reported only)")
         if len(al) == len(aw):
