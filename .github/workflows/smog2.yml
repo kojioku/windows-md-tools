@@ -1,0 +1,163 @@
+name: smog2-windows
+
+# SMOG 2 (GPL-2.0) for Windows: the Perl program with a portable Perl that has PDL (Strawberry Perl,
+# PDL edition) and a Java runtime for its contact map (SCM.jar; Eclipse Temurin JRE), started by
+# bin\smog2.bat. smog2/patch.py replaces the Unix commands SMOG 2 calls through the shell. The same
+# patched source runs on Linux in the same run, both on smog2/smoke_cases.txt (all-atom and C-alpha
+# models of T4 lysozyme 185L), and compare.py checks the outputs record by record.
+
+# Started by hand only (gh workflow run / the Actions tab): a push must not start a build.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "smog-server/SMOG2 tag"
+        default: "v2.6"
+
+env:
+  SMOG_TAG: ${{ github.event.inputs.tag || 'v2.6' }}
+  PERL_URL: https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54231_64bit/strawberry-perl-5.42.3.1-64bit-PDL.zip
+  JRE_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch SMOG 2 and patch it
+        run: |
+          curl -sSL -o smog2.tar.gz "https://github.com/smog-server/SMOG2/archive/refs/tags/${SMOG_TAG}.tar.gz"
+          sha256sum smog2.tar.gz | tee smog2.tar.gz.sha256
+          mkdir smog2-raw && tar -xzf smog2.tar.gz -C smog2-raw --strip-components=1
+          # symbolic links (the template folders) become real copies: Windows would not keep them
+          cp -rL smog2-raw smog2-src
+          cd smog2-src && python3 ../smog2/patch.py
+          { echo "smog-server/SMOG2 ${SMOG_TAG}: https://github.com/smog-server/SMOG2/archive/refs/tags/${SMOG_TAG}.tar.gz";
+            echo "SHA-256 $(cut -d' ' -f1 ../smog2.tar.gz.sha256)";
+            echo "changes: smog2/patch.py of this repository (Unix commands -> Perl, quoted SCM.jar path)"; } | tee SOURCE.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: smog2-src
+          retention-days: 1
+          path: smog2-src
+
+  linux:
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: smog2-src, path: smog2-src}
+      - name: Perl modules and Java
+        run: |
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q libxml-simple-perl libxml-libxml-perl pdl libxml-validator-schema-perl default-jre-headless > /dev/null
+          perl -MPDL -MXML::Simple -MXML::LibXML -MXML::Validator::Schema -e 'print "modules ok\n"'
+      - name: Smoke test
+        run: |
+          S="$PWD/smog2-src"
+          export SMOG_PATH="$S" PERL5LIB="$S/src" PERLLIB="$S/src" perl4smog="$(command -v perl)"
+          mkdir -p linux-out; rc_all=0
+          while IFS='|' read -r name args; do
+            name="$(echo $name)"; [[ -z "$name" || "$name" == \#* ]] && continue
+            mkdir -p "linux-out/$name"; cp smog2/data/185L_smog.pdb "linux-out/$name/"
+            ( cd "linux-out/$name" && perl "$S/src/smogv2" $args > run.log 2>&1; echo $? > rc.txt )
+            echo "$name: rc=$(cat linux-out/$name/rc.txt)"; [[ "$(cat linux-out/$name/rc.txt)" == 0 ]] || { rc_all=1; tail -20 "linux-out/$name/run.log"; }
+          done < smog2/smoke_cases.txt
+          exit $rc_all
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: {name: smog2-linux-out, retention-days: 7, path: linux-out}
+
+  windows:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: smog2-src, path: smog2-win/smog2}
+      - name: Portable Perl (Strawberry, PDL edition) and a Java runtime (Temurin 21 JRE)
+        shell: pwsh
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          Invoke-WebRequest $env:PERL_URL -OutFile perl.zip
+          Invoke-WebRequest $env:JRE_URL -OutFile jre.zip
+          Get-FileHash perl.zip, jre.zip -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Tee-Object -FilePath downloads.sha256
+          Expand-Archive perl.zip -DestinationPath smog2-win\perl
+          Expand-Archive jre.zip -DestinationPath jre-unpacked
+          Move-Item (Get-ChildItem jre-unpacked -Directory)[0].FullName smog2-win\jre
+          $perl = "smog2-win\perl\perl\bin\perl.exe"
+          & $perl smog2-win\perl\perl\bin\cpanm --notest --quiet XML::Validator::Schema
+          & $perl -MPDL -MXML::Simple -MXML::LibXML -MXML::Validator::Schema -e "print qq{modules ok\n}"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & smog2-win\jre\bin\java.exe -version
+      - name: Wrappers
+        shell: pwsh
+        run: |
+          $tools = Get-ChildItem smog2-win\smog2\src\tools -File | Where-Object { $_.Extension -eq "" } | ForEach-Object { $_.Name }
+          python smog2\make_wrappers.py smog2-win @tools
+      - name: Smoke test (only the package and Windows on PATH)
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path smog2-win).Path
+          $env:PATH = "$root\bin;C:\Windows\System32;C:\Windows"
+          New-Item -ItemType Directory -Force windows-out | Out-Null
+          $fail = 0
+          foreach ($line in Get-Content smog2\smoke_cases.txt) {
+            if ($line -match '^\s*#' -or $line.Trim() -eq "") { continue }
+            $name, $argline = $line.Split("|", 2) | ForEach-Object { $_.Trim() }
+            $dir = "windows-out\$name"; New-Item -ItemType Directory -Force $dir | Out-Null
+            Copy-Item smog2\data\185L_smog.pdb $dir
+            Push-Location $dir
+            cmd /c "smog2.bat $argline > run.log 2>&1"
+            $rc = $LASTEXITCODE; Set-Content rc.txt $rc
+            Pop-Location
+            Write-Host "${name}: rc=$rc"
+            if ($rc -ne 0) { $fail = 1; Get-Content "$dir\run.log" -Tail 25 }
+          }
+          exit $fail
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: smog2-windows-out
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            windows-out
+            downloads.sha256
+      - name: Package
+        shell: pwsh
+        run: |
+          $p = "smog2-win"
+          New-Item -ItemType Directory -Force "$p\licenses\smog2", "$p\licenses\temurin" | Out-Null
+          Copy-Item smog2-win\smog2\COPYING "$p\licenses\smog2\COPYING"
+          Copy-Item smog2-win\jre\legal\* "$p\licenses\temurin" -Recurse
+          Copy-Item smog2-win\smog2\SOURCE.txt "$p\SOURCE.txt"
+          Copy-Item smog2\patch.py "$p\PATCHES_smog2.py"
+          Copy-Item smog2\README.md "$p\README.md"
+          Copy-Item NOTICE.md "$p\NOTICE.md"
+          Copy-Item downloads.sha256 "$p\DOWNLOADS_SHA256.txt"
+          $v = $env:SMOG_TAG.TrimStart("v")
+          Compress-Archive -Path $p -DestinationPath "smog2-$v-win64.zip"
+          Get-Item "smog2-$v-win64.zip" | Select-Object Name, Length
+      - uses: actions/upload-artifact@v5
+        with:
+          name: smog2-win64
+          retention-days: 1
+          path: smog2-*-win64.zip
+
+  compare:
+    needs: [linux, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: smog2-linux-out, path: linux-out}
+      - uses: actions/download-artifact@v5
+        with: {name: smog2-windows-out, path: win}
+      - name: Compare Windows with Linux
+        run: python3 smog2/compare.py linux-out win/windows-out

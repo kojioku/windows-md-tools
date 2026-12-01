@@ -1,0 +1,3 @@
+# name | smog2 arguments (run in an empty folder with data/185L_smog.pdb copied in; the same on Linux and Windows)
+aa | -i 185L_smog.pdb -AA -dname aa
+ca | -i 185L_smog.pdb -CA -dname ca
