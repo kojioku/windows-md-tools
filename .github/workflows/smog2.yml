@@ -90,7 +90,8 @@ jobs:
         run: |
           $ProgressPreference = "SilentlyContinue"
           Invoke-WebRequest $env:PERL_URL -OutFile perl.zip
-          Get-FileHash perl.zip -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Tee-Object -FilePath downloads.sha256
+          # plain lines (a formatted table cut the file name): what was downloaded, from where, its SHA-256
+          "perl  $((Get-FileHash perl.zip -Algorithm SHA256).Hash.ToLower())  $env:PERL_URL" | Set-Content -Encoding ascii downloads.sha256
           Expand-Archive perl.zip -DestinationPath smog2-win\perl
           $perl = "smog2-win\perl\perl\bin\perl.exe"
           & $perl smog2-win\perl\perl\bin\cpanm --notest --quiet XML::Validator::Schema
@@ -102,7 +103,8 @@ jobs:
           "SCM.jar modules: $mods"
           & "$env:JAVA_HOME\bin\jlink.exe" --add-modules $mods --strip-debug --no-header-files --no-man-pages --compress zip-6 --output smog2-win\jre
           & smog2-win\jre\bin\java.exe -version
-          "java (jlink of $env:JAVA_HOME, modules $mods)" | Add-Content downloads.sha256
+          $jv = (Get-Content smog2-win\jre\release | Select-String '^JAVA_VERSION=').ToString()
+          "java  jlink of Eclipse Temurin $jv (setup-java, temurin 21), modules $mods" | Add-Content -Encoding ascii downloads.sha256
       - name: Leave out what SMOG 2 does not run (the compilers and the headers for building modules)
         # Strawberry Perl carries a whole MinGW toolchain (gcc, make, headers, static libraries) for
         # building XS modules. SMOG 2 only runs perl.exe with the installed modules and their DLLs.
