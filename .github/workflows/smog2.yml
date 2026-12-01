@@ -98,6 +98,22 @@ jobs:
           & $perl -MPDL -MXML::Simple -MXML::LibXML -MXML::Validator::Schema -e "print qq{modules ok\n}"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & smog2-win\jre\bin\java.exe -version
+      - name: Leave out what SMOG 2 does not run (the compilers and the headers for building modules)
+        # Strawberry Perl carries a whole MinGW toolchain (gcc, make, headers, static libraries) for
+        # building XS modules. SMOG 2 only runs perl.exe with the installed modules and their DLLs.
+        # The smoke test below runs on what is left, so anything still needed would fail it.
+        shell: pwsh
+        run: |
+          $before = (Get-ChildItem smog2-win\perl -Recurse -File | Measure-Object Length -Sum).Sum
+          $drop = @("c\include", "c\lib", "c\libexec", "c\share", "c\x86_64-w64-mingw32", "c\i686-w64-mingw32",
+                    "perl\lib\CORE", "win32")
+          foreach ($d in $drop) { $p = Join-Path smog2-win\perl $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
+          Get-ChildItem smog2-win\perl\c\bin -File | Where-Object { $_.Extension -ne ".dll" } | Remove-Item -Force
+          Get-ChildItem smog2-win\perl -Recurse -File -Include *.a, *.h, *.pdb | Remove-Item -Force
+          $after = (Get-ChildItem smog2-win\perl -Recurse -File | Measure-Object Length -Sum).Sum
+          "perl\ before {0:N0} MB, after {1:N0} MB" -f ($before / 1MB), ($after / 1MB) | Tee-Object -FilePath trim.txt
+          Get-ChildItem smog2-win -Directory | ForEach-Object {
+            "{0,-10} {1,8:N0} MB" -f $_.Name, ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB) }
       - name: Wrappers
         shell: pwsh
         run: |
