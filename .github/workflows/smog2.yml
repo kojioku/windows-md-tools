@@ -154,19 +154,19 @@ jobs:
             if ($rc -ne 0) { $fail = 1; Get-Content "$dir\run.log" -Tail 25 }
           }
           exit $fail
-      - name: Smoke test from a working folder with spaces and Japanese (package folder with spaces)
-        # moldeck starts smog2.bat by its absolute path with relative ASCII arguments, from a working
-        # folder that may hold spaces and Japanese (moldeck.sbm.smog_runner.bat_safe). The package
-        # folder may hold spaces, but Perl opens its scripts through the ANSI code page, so a package
-        # folder name outside it (Japanese on this English Windows) cannot work; moldeck refuses that
-        # case before starting. The result must equal the plain-path run's.
+      - name: Smoke test from folders with spaces (package and working folder)
+        # moldeck starts smog2.bat by its absolute path with relative ASCII arguments. Both folders may
+        # hold spaces. Perl resolves files through the ANSI code page, so a folder name outside it
+        # (Japanese on this English Windows) cannot work: moldeck refuses such a package folder and
+        # runs SMOG 2 under MOLDECK_HOME for such a working folder (moldeck.sbm.smog_runner). The
+        # result must equal the plain-path run's.
         shell: pwsh
         run: |
           $pkg = Join-Path $env:RUNNER_TEMP "smog 2 package"
-          $base = Join-Path $env:RUNNER_TEMP "作業 フォルダ"
+          $base = Join-Path $env:RUNNER_TEMP "work dir"
           New-Item -ItemType Directory -Force $pkg | Out-Null
           Copy-Item smog2-win -Destination $pkg -Recurse
-          $work = Join-Path $base "実行 フォルダ"
+          $work = Join-Path $base "run here"
           New-Item -ItemType Directory -Force $work | Out-Null
           Copy-Item smog2\data\185L_smog.pdb $work
           $bat = Join-Path $pkg "smog2-win\bin\smog2.bat"
@@ -175,7 +175,7 @@ jobs:
           cmd /c "`"$bat`" -i 185L_smog.pdb -CA -dname ca > run.log 2>&1"
           $rc = $LASTEXITCODE
           Pop-Location
-          Write-Host "spaces + Japanese: rc=$rc"
+          Write-Host "folders with spaces: rc=$rc"
           if ($rc -ne 0) { Get-Content (Join-Path $work "run.log") -Tail 25; exit 1 }
           $a = (Get-Content (Join-Path $work "ca.gro") | Select-Object -Skip 1) -join "`n"
           $b = (Get-Content windows-out\ca\ca.gro | Select-Object -Skip 1) -join "`n"
