@@ -12,6 +12,10 @@ SMOG 2 (structure-based models, GPL-2.0) with what it needs to run on Windows, i
 Put `smog2-win\bin` on PATH, or call `smog2-win\bin\smog2.bat -i protein.pdb -AA -dname out`.
 Nothing is installed elsewhere and the system's Perl / Java are not used.
 
+The working folder may hold spaces and any characters (SMOG 2 gets relative file names). The
+package folder may hold spaces, but its name must be representable in Windows' ANSI code page
+(Japanese is fine on a Japanese Windows): Perl opens its scripts and modules through that code page.
+
 Changes to SMOG 2, all in `patch.py` (shipped as `PATCHES_smog2.py`): the Unix commands it runs
 through the shell (`which java`, `mv`, `rm`, `date`) are replaced by Perl's own equivalents, and the
 path of SCM.jar is quoted. The workflow runs the same patched source on Linux and compares the

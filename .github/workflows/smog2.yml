@@ -154,14 +154,16 @@ jobs:
             if ($rc -ne 0) { $fail = 1; Get-Content "$dir\run.log" -Tail 25 }
           }
           exit $fail
-      - name: Smoke test from folders with spaces and Japanese (package and working folder)
+      - name: Smoke test from a working folder with spaces and Japanese (package folder with spaces)
         # moldeck starts smog2.bat by its absolute path with relative ASCII arguments, from a working
-        # folder that may hold spaces and Japanese (moldeck.sbm.smog_runner.bat_safe). Here both the
-        # package and the working folder have them; the result must equal the plain-path run's.
+        # folder that may hold spaces and Japanese (moldeck.sbm.smog_runner.bat_safe). The package
+        # folder may hold spaces, but Perl opens its scripts through the ANSI code page, so a package
+        # folder name outside it (Japanese on this English Windows) cannot work; moldeck refuses that
+        # case before starting. The result must equal the plain-path run's.
         shell: pwsh
         run: |
+          $pkg = Join-Path $env:RUNNER_TEMP "smog 2 package"
           $base = Join-Path $env:RUNNER_TEMP "作業 フォルダ"
-          $pkg = Join-Path $base "smog 2"
           New-Item -ItemType Directory -Force $pkg | Out-Null
           Copy-Item smog2-win -Destination $pkg -Recurse
           $work = Join-Path $base "実行 フォルダ"
