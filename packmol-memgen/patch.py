@@ -4,7 +4,7 @@
    ``packmol-memgen`` script as a function): pip installs the script itself without an
    extension on Windows, where it cannot be started; the entry point makes packmol-memgen.exe.
 2. The paths of memembed and PPM3's immers are quoted in the shell commands that run them, so
-   that a path with a space (C:\\Users\\First Last\\...) does not split.
+   that a path with a space (a user folder with a space in its name) does not split.
 Nothing else changes; the three programs (packmol, memembed, immers) build from their own
 sources unchanged.
 """
