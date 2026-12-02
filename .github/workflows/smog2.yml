@@ -176,7 +176,7 @@ jobs:
           $rc = $LASTEXITCODE
           Pop-Location
           Write-Host "folders with spaces: rc=$rc"
-          if ($rc -ne 0) { Get-Content (Join-Path $work "run.log") -Tail 25; exit 1 }
+          if ($rc -ne 0) { Get-Content (Join-Path $work "run.log"); Get-ChildItem $work; exit 1 }
           $a = (Get-Content (Join-Path $work "ca.gro") | Select-Object -Skip 1) -join "`n"
           $b = (Get-Content windows-out\ca\ca.gro | Select-Object -Skip 1) -join "`n"
           if ($a -ne $b) { Write-Host "ca.gro differs from the plain-path run"; exit 1 }
