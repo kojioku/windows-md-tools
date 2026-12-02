@@ -39,7 +39,7 @@ jobs:
           cd smog2-src && python3 ../smog2/patch.py
           { echo "smog-server/SMOG2 ${SMOG_TAG}: https://github.com/smog-server/SMOG2/archive/refs/tags/${SMOG_TAG}.tar.gz";
             echo "SHA-256 $(cut -d' ' -f1 ../smog2.tar.gz.sha256)";
-            echo "changes: smog2/patch.py of this repository (Unix commands -> Perl, quoted SCM.jar path)"; } | tee SOURCE.txt
+            echo "changes: smog2/patch.py of this repository (Unix commands -> Perl, paths in the java command quoted; wrappers in bin\\ are new)"; } | tee SOURCE.txt
       - uses: actions/upload-artifact@v5
         with:
           name: smog2-src
