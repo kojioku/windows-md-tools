@@ -154,6 +154,31 @@ jobs:
             if ($rc -ne 0) { $fail = 1; Get-Content "$dir\run.log" -Tail 25 }
           }
           exit $fail
+      - name: Smoke test from folders with spaces and Japanese (package and working folder)
+        # moldeck starts smog2.bat by its absolute path with relative ASCII arguments, from a working
+        # folder that may hold spaces and Japanese (moldeck.sbm.smog_runner.bat_safe). Here both the
+        # package and the working folder have them; the result must equal the plain-path run's.
+        shell: pwsh
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP "作業 フォルダ"
+          $pkg = Join-Path $base "smog 2"
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+          Copy-Item smog2-win -Destination $pkg -Recurse
+          $work = Join-Path $base "実行 フォルダ"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          Copy-Item smog2\data\185L_smog.pdb $work
+          $bat = Join-Path $pkg "smog2-win\bin\smog2.bat"
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          Push-Location $work
+          cmd /c "`"$bat`" -i 185L_smog.pdb -CA -dname ca > run.log 2>&1"
+          $rc = $LASTEXITCODE
+          Pop-Location
+          Write-Host "spaces + Japanese: rc=$rc"
+          if ($rc -ne 0) { Get-Content (Join-Path $work "run.log") -Tail 25; exit 1 }
+          $a = (Get-Content (Join-Path $work "ca.gro") | Select-Object -Skip 1) -join "`n"
+          $b = (Get-Content windows-out\ca\ca.gro | Select-Object -Skip 1) -join "`n"
+          if ($a -ne $b) { Write-Host "ca.gro differs from the plain-path run"; exit 1 }
+          Write-Host "ca.gro equals the plain-path run"
       - uses: actions/upload-artifact@v5
         if: always()
         with:
