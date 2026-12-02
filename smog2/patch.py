@@ -3,8 +3,8 @@
 SMOG 2 calls a few Unix commands through the shell: `which java`, `mv`, `rm` and `date`. Windows
 has none of them. Each is replaced by Perl's own equivalent (a search of PATH, rename, unlink,
 localtime), which behaves the same on Linux, so the Linux build in the same workflow runs the
-patched source too. The path of SCM.jar is quoted in the java command (a path with a space would
-split). Nothing else changes.
+patched source too. The paths in the java command (SCM.jar, the template's .bif and the files it
+reads and writes) are quoted: a path with a space would split. Nothing else changes.
 """
 import pathlib
 
@@ -35,7 +35,11 @@ edit("src/PDB_Bonded.pm", [
 edit("src/smogv2", [
     ("`rm $groFile4SCM`;", "unlink($groFile4SCM);", 2),
     ("`rm $topFile4SCM`;", "unlink($topFile4SCM);", 2),
-    ('system("java $memoryMax -jar $ENV{SMOG_PATH}/src/tools/SCM.jar ',
-     'system("java $memoryMax -jar \\"$ENV{SMOG_PATH}/src/tools/SCM.jar\\" ', 1),
+    ('system("java $memoryMax -jar $ENV{SMOG_PATH}/src/tools/SCM.jar -g $groFile4SCM -freecoor -t $topFile '
+     '-o $shadowFile -ch $ndxFile $SCMparams ");',
+     'system("java $memoryMax -jar \\"$ENV{SMOG_PATH}/src/tools/SCM.jar\\" -g \\"$groFile4SCM\\" -freecoor '
+     '-t \\"$topFile\\" -o \\"$shadowFile\\" -ch \\"$ndxFile\\" $SCMparams ");', 1),
+    # the template's .bif lives under SMOG_PATH, which may hold a space ("Unrecognized argument: 2")
+    ("-bif $bifForSCM ", '-bif \\"$bifForSCM\\" ', 2),
 ])
-print("patched: which java, mv, rm, date -> Perl; SCM.jar path quoted")
+print("patched: which java, mv, rm, date -> Perl; paths in the java command quoted")
